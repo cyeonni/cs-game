@@ -1,0 +1,2129 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>24시 별빛편의점 - 심야 진상 손님 판별 게임</title>
+    <meta
+      name="description"
+      content="Day 1부터 Day 3까지 늘어나며 추가되는 근무 규칙과 제한 시간 안에 손님·신분증·쿠폰·영수증을 대조해 판정하는 단일 HTML 웹 게임"
+    />
+    <meta property="og:title" content="24시 별빛편의점 - 심야 진상 손님 판별 게임" />
+    <meta
+      property="og:description"
+      content="서류 속 모순을 찾아 승인·거절하고 시급을 올리는 심야 편의점 검문 웹 게임"
+    />
+    <meta property="og:type" content="website" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-canvas: #0f172a;
+        --bg-surface: #1e293b;
+        --bg-elevated: #263449;
+        --border-subtle: rgba(148, 163, 184, 0.22);
+        --text-main: #f8fafc;
+        --text-muted: #94a3b8;
+
+        --doc-id-bg: #f8fafc;
+        --doc-coupon-bg: #fef9c3;
+        --doc-receipt-bg: #f5f2eb;
+        --doc-ink: #0f172a;
+        --doc-muted: #475569;
+        --doc-line: #cbd5e1;
+
+        --accent-pass: #10b981;
+        --accent-reject: #ef4444;
+        --accent-amber: #f59e0b;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background-color: var(--bg-canvas);
+        color: var(--text-main);
+        font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+        line-height: 1.45;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* [3단계] 노트북 한 화면(스크롤 없음) 고정 셸 */
+      body {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .mono {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* [3단계] 정답·오답 화면 테두리 빛 오버레이 */
+      .edge-glow {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        pointer-events: none;
+        opacity: 0;
+      }
+
+      .edge-glow.glow-correct {
+        box-shadow: inset 0 0 64px 12px rgba(16, 185, 129, 0.72);
+        animation: edgeFlash 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+
+      .edge-glow.glow-wrong {
+        box-shadow: inset 0 0 72px 14px rgba(239, 68, 68, 0.78);
+        animation: edgeFlash 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+
+      @keyframes edgeFlash {
+        0% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+        }
+      }
+
+      /* 상단 바 (3-Zone Contract) */
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 9px 24px;
+        background-color: #0b1220;
+        border-bottom: 1px solid var(--border-subtle);
+        flex-shrink: 0;
+      }
+
+      .topbar-brand {
+        font-size: 17px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+        flex-shrink: 0;
+        color: var(--text-main);
+      }
+
+      .topbar-meta {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+      }
+
+      .topbar-meta strong {
+        color: var(--accent-amber);
+      }
+
+      .topbar-right {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .wage-block {
+        text-align: right;
+        line-height: 1.2;
+      }
+
+      .wage-label {
+        display: block;
+        font-size: 10.5px;
+        color: var(--text-muted);
+      }
+
+      .wage-value {
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--accent-amber);
+      }
+
+      .penalty-value {
+        font-size: 14px;
+        font-weight: 700;
+        color: #f87171;
+      }
+
+      .btn-sound {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 34px;
+        padding: 6px 14px;
+        border-radius: 8px;
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-surface);
+        color: var(--text-main);
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 140ms ease, border-color 140ms ease;
+      }
+
+      .btn-sound:hover {
+        background-color: var(--bg-elevated);
+      }
+
+      .btn-sound.is-muted {
+        color: var(--text-muted);
+      }
+
+      .btn-sound:focus-visible {
+        outline: 2px solid var(--accent-amber);
+        outline-offset: 2px;
+      }
+
+      /* 메인 컨테이너: 남은 뷰포트 높이를 정확히 채움 */
+      .app-container {
+        width: 100%;
+        max-width: 1360px;
+        margin: 0 auto;
+        padding: 10px 24px 14px;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      /* 상단 오늘의 근무 규칙 + 손님 제한 시간 바 */
+      .top-rules-timer {
+        display: grid;
+        grid-template-columns: 1fr 240px;
+        gap: 12px;
+        align-items: stretch;
+        flex-shrink: 0;
+      }
+
+      .rules-panel {
+        padding: 10px 14px;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+      }
+
+      .rules-panel-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 5px;
+      }
+
+      .rules-panel-title {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 800;
+        color: var(--accent-amber);
+      }
+
+      .rules-panel-sub {
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+
+      .rules-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 3px 16px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 12.5px;
+        color: #e2e8f0;
+      }
+
+      .rule-new {
+        color: #fde68a;
+        font-weight: 700;
+      }
+
+      .timer-panel {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 10px 14px;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+      }
+
+      .timer-top {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .timer-label {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--text-muted);
+      }
+
+      .timer-value {
+        font-size: 20px;
+        font-weight: 800;
+        color: var(--text-main);
+      }
+
+      .timer-value.is-warn {
+        color: var(--accent-amber);
+      }
+
+      .timer-value.is-danger {
+        color: #f87171;
+      }
+
+      .timer-track {
+        width: 100%;
+        height: 7px;
+        margin-top: 8px;
+        background-color: #0b1220;
+        border-radius: 4px;
+        overflow: hidden;
+      }
+
+      .timer-fill {
+        height: 100%;
+        width: 100%;
+        background-color: var(--accent-pass);
+        transition: width 250ms linear, background-color 200ms ease;
+      }
+
+      .timer-fill.is-warn {
+        background-color: var(--accent-amber);
+      }
+
+      .timer-fill.is-danger {
+        background-color: var(--accent-reject);
+      }
+
+      /* 판정 결과 피드백 영역 */
+      .feedback-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 9px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border-subtle);
+        background-color: #162032;
+        font-size: 13px;
+        flex-shrink: 0;
+      }
+
+      .feedback-banner.is-correct {
+        background-color: rgba(16, 185, 129, 0.14);
+        border-color: rgba(16, 185, 129, 0.45);
+      }
+
+      .feedback-banner.is-wrong {
+        background-color: rgba(239, 68, 68, 0.14);
+        border-color: rgba(239, 68, 68, 0.45);
+      }
+
+      .feedback-main {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
+      }
+
+      .feedback-headline {
+        font-weight: 700;
+        font-size: 13.5px;
+      }
+
+      .feedback-banner.is-correct .feedback-headline {
+        color: #34d399;
+      }
+
+      .feedback-banner.is-wrong .feedback-headline {
+        color: #f87171;
+      }
+
+      .feedback-reason {
+        color: #e2e8f0;
+        font-size: 12.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .feedback-delta {
+        font-size: 13.5px;
+        font-weight: 700;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .feedback-banner.is-correct .feedback-delta {
+        color: #34d399;
+      }
+
+      .feedback-banner.is-wrong .feedback-delta {
+        color: #f87171;
+      }
+
+      /* 2단 작업대: 남은 높이를 유연하게 차지 */
+      .desk-grid {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 330px 1fr;
+        gap: 16px;
+        align-items: stretch;
+      }
+
+      /* 좌측: 손님 창구 */
+      .customer-panel {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 14px 16px;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        min-height: 0;
+      }
+
+      .customer-visual-frame {
+        width: 100%;
+        height: 158px;
+        border-radius: 8px;
+        overflow: hidden;
+        background-color: #0b1220;
+        border: 1px solid var(--border-subtle);
+        flex-shrink: 0;
+      }
+
+      .asset-img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .dark-fallback-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        width: 100%;
+        height: 100%;
+        padding: 10px;
+        background-color: #0b1220;
+        color: #94a3b8;
+        text-align: center;
+      }
+
+      .dark-fallback-title {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #cbd5e1;
+      }
+
+      .dark-fallback-sub {
+        font-size: 11px;
+        color: #64748b;
+      }
+
+      .customer-kicker {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        margin-bottom: 2px;
+      }
+
+      .customer-name {
+        margin: 0 0 8px;
+        font-size: 21px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--text-main);
+      }
+
+      .customer-profile-list {
+        margin: 0;
+        padding: 8px 0;
+        border-top: 1px solid var(--border-subtle);
+        border-bottom: 1px solid var(--border-subtle);
+        display: grid;
+        gap: 4px;
+        font-size: 12.5px;
+      }
+
+      .profile-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .profile-key {
+        color: var(--text-muted);
+        flex-shrink: 0;
+      }
+
+      .profile-val {
+        color: var(--text-main);
+        font-weight: 500;
+        text-align: right;
+      }
+
+      .speech-box {
+        padding: 10px 12px;
+        background-color: var(--bg-elevated);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 8px;
+      }
+
+      .speech-label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--accent-amber);
+        margin-bottom: 3px;
+      }
+
+      .speech-text {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 500;
+        line-height: 1.45;
+        color: var(--text-main);
+      }
+
+      /* 우측: 서류 3종 + 판정 버튼 */
+      .documents-panel {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 0;
+      }
+
+      .docs-row {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+        align-items: stretch;
+      }
+
+      .doc-card {
+        display: flex;
+        flex-direction: column;
+        padding: 14px 15px;
+        border-radius: 10px;
+        color: var(--doc-ink);
+        border: 1px solid rgba(15, 23, 42, 0.16);
+        box-shadow: 0 6px 16px rgba(2, 6, 23, 0.28);
+        cursor: zoom-in;
+        min-height: 0;
+        transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms ease;
+      }
+
+      .doc-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 24px rgba(2, 6, 23, 0.42);
+      }
+
+      .doc-card:focus-visible {
+        outline: 3px solid var(--accent-amber);
+        outline-offset: 2px;
+      }
+
+      .doc-id {
+        background-color: var(--doc-id-bg);
+      }
+
+      .doc-coupon {
+        background-color: var(--doc-coupon-bg);
+      }
+
+      .doc-receipt {
+        background-color: var(--doc-receipt-bg);
+        border-style: dashed;
+        border-color: #94a3b8;
+      }
+
+      .doc-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        padding-bottom: 8px;
+        margin-bottom: 10px;
+        border-bottom: 1px solid var(--doc-line);
+      }
+
+      .doc-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 800;
+        color: var(--doc-ink);
+      }
+
+      .doc-sub {
+        font-size: 11.5px;
+        color: var(--doc-muted);
+      }
+
+      .id-top-row {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 10px;
+        align-items: center;
+      }
+
+      .id-photo-frame {
+        width: 56px;
+        height: 68px;
+        flex-shrink: 0;
+        border-radius: 6px;
+        overflow: hidden;
+        background-color: #0b1220;
+        border: 1px solid #94a3b8;
+      }
+
+      .id-summary-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .id-holder-name {
+        font-size: 16px;
+        font-weight: 800;
+        color: var(--doc-ink);
+      }
+
+      .doc-fields {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 12.5px;
+        flex: 1;
+      }
+
+      .doc-field {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+      }
+
+      .doc-label {
+        color: var(--doc-muted);
+        font-size: 11.5px;
+        flex-shrink: 0;
+      }
+
+      .doc-val {
+        color: var(--doc-ink);
+        font-weight: 700;
+        text-align: right;
+        word-break: keep-all;
+      }
+
+      .doc-zoom-hint {
+        margin-top: 8px;
+        padding-top: 6px;
+        border-top: 1px solid rgba(15, 23, 42, 0.1);
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--doc-muted);
+        text-align: right;
+      }
+
+      .doc-empty {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        flex: 1;
+        padding: 12px 6px;
+        color: var(--doc-muted);
+        font-size: 12.5px;
+      }
+
+      .receipt-items {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        padding: 6px 0;
+        margin: 2px 0;
+        border-top: 1px dashed #94a3b8;
+        border-bottom: 1px dashed #94a3b8;
+        font-size: 12.5px;
+      }
+
+      .receipt-item-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .receipt-total-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        padding-top: 4px;
+        font-size: 14px;
+        font-weight: 800;
+      }
+
+      /* 하단 판정 버튼 바 */
+      .action-bar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        flex-shrink: 0;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 48px;
+        padding: 10px 24px;
+        border: none;
+        border-radius: 10px;
+        font-family: inherit;
+        font-size: 15.5px;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease;
+      }
+
+      .btn:focus-visible {
+        outline: 3px solid #f8fafc;
+        outline-offset: 2px;
+      }
+
+      .btn:active {
+        transform: scale(0.985);
+      }
+
+      .btn-approve {
+        background-color: var(--accent-pass);
+        color: #052e16;
+      }
+
+      .btn-approve:hover {
+        background-color: #34d399;
+      }
+
+      .btn-reject {
+        background-color: var(--accent-reject);
+        color: #ffffff;
+      }
+
+      .btn-reject:hover {
+        background-color: #f87171;
+      }
+
+      .btn-primary {
+        background-color: var(--accent-amber);
+        color: #0f172a;
+      }
+
+      .btn-primary:hover {
+        background-color: #fbbf24;
+      }
+
+      .btn-secondary {
+        background-color: #334155;
+        color: #f8fafc;
+        min-height: 42px;
+        padding: 10px 20px;
+        font-size: 14px;
+      }
+
+      .btn-secondary:hover {
+        background-color: #475569;
+      }
+
+      .btn-key {
+        font-size: 12px;
+        font-weight: 700;
+        opacity: 0.78;
+      }
+
+      /* 서류 확대 모달 */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background-color: rgba(2, 6, 23, 0.78);
+      }
+
+      .modal-backdrop.is-open {
+        display: flex;
+      }
+
+      .modal-shell {
+        width: 100%;
+        max-width: 520px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .modal-doc-card {
+        padding: 26px;
+        border-radius: 12px;
+        color: var(--doc-ink);
+        border: 1px solid rgba(15, 23, 42, 0.2);
+        box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55);
+      }
+
+      .modal-doc-card .doc-title {
+        font-size: 21px;
+      }
+
+      .modal-doc-card .doc-fields {
+        font-size: 15.5px;
+        gap: 11px;
+      }
+
+      .modal-doc-card .doc-label {
+        font-size: 13.5px;
+      }
+
+      .modal-doc-card .id-photo-frame {
+        width: 100px;
+        height: 120px;
+      }
+
+      .modal-doc-card .id-holder-name {
+        font-size: 22px;
+      }
+
+      .modal-doc-card .receipt-items {
+        font-size: 15px;
+        gap: 8px;
+        padding: 10px 0;
+      }
+
+      .modal-doc-card .receipt-total-row {
+        font-size: 19px;
+      }
+
+      .modal-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .modal-tip {
+        font-size: 13px;
+        color: #cbd5e1;
+      }
+
+      /* 일차 정산 / 최종 정산 화면 (한 화면 안에 들어가도록 내부 목록 스크롤) */
+      .summary-card {
+        width: 100%;
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 20px 24px;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 14px;
+      }
+
+      .summary-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--border-subtle);
+        flex-shrink: 0;
+      }
+
+      .summary-title {
+        margin: 0 0 2px;
+        font-size: 22px;
+        font-weight: 800;
+      }
+
+      .summary-subtitle {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--text-muted);
+      }
+
+      .summary-stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        flex-shrink: 0;
+      }
+
+      .stat-box {
+        padding: 11px 14px;
+        background-color: var(--bg-elevated);
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+      }
+
+      .stat-label {
+        display: block;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        margin-bottom: 2px;
+      }
+
+      .stat-val {
+        font-size: 18px;
+        font-weight: 800;
+        color: var(--text-main);
+      }
+
+      .next-rule-preview {
+        padding: 12px 16px;
+        background-color: rgba(245, 158, 11, 0.12);
+        border: 1px solid rgba(245, 158, 11, 0.4);
+        border-radius: 10px;
+        font-size: 13.5px;
+        color: #fef3c7;
+        flex-shrink: 0;
+      }
+
+      .next-rule-label {
+        font-weight: 800;
+        color: var(--accent-amber);
+        margin-right: 8px;
+      }
+
+      .history-list {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding-right: 4px;
+      }
+
+      .history-item {
+        display: grid;
+        grid-template-columns: 74px 96px 96px 1fr 112px;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        background-color: #162032;
+        border: 1px solid var(--border-subtle);
+        border-radius: 8px;
+        font-size: 13px;
+      }
+
+      .history-result-ok {
+        color: #34d399;
+        font-weight: 700;
+      }
+
+      .history-result-bad {
+        color: #f87171;
+        font-weight: 700;
+      }
+
+      .summary-actions {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-shrink: 0;
+      }
+
+      .best-record-note {
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+
+      /* 좁은 화면 또는 아주 낮은 창에서만 세로 스크롤 허용 */
+      @media (max-width: 1080px), (max-height: 640px) {
+        body {
+          height: auto;
+          overflow-y: auto;
+        }
+        .app-container {
+          flex: none;
+        }
+        .top-rules-timer {
+          grid-template-columns: 1fr;
+        }
+        .rules-list {
+          grid-template-columns: 1fr;
+        }
+        .desk-grid {
+          grid-template-columns: 1fr;
+        }
+        .docs-row {
+          grid-template-columns: 1fr;
+        }
+        .feedback-reason {
+          white-space: normal;
+        }
+      }
+
+      @media (max-width: 720px) {
+        .topbar {
+          flex-wrap: wrap;
+          gap: 10px 16px;
+          padding: 12px 16px;
+        }
+        .app-container {
+          padding: 12px 16px 24px;
+        }
+        .action-bar {
+          grid-template-columns: 1fr;
+        }
+        .summary-stats {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .history-item {
+          grid-template-columns: 1fr;
+          gap: 4px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="edge-glow" id="edge-glow" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <div class="topbar-brand">24시 별빛편의점</div>
+      <div class="topbar-meta mono" id="topbar-meta">
+        <strong id="hud-day">Day 1 / 3</strong>
+        <span aria-hidden="true">·</span>
+        <span>기준일 2026.12.03</span>
+        <span aria-hidden="true">·</span>
+        <span id="hud-progress">손님 1 / 2</span>
+      </div>
+      <div class="topbar-right">
+        <div class="wage-block">
+          <span class="wage-label">누적 벌금</span>
+          <span class="penalty-value mono" id="hud-penalty">0원</span>
+        </div>
+        <div class="wage-block">
+          <span class="wage-label">현재 시급</span>
+          <span class="wage-value mono" id="hud-wage">10,000원</span>
+        </div>
+        <button type="button" class="btn-sound" id="btn-sound-toggle" aria-pressed="false">
+          효과음 켜짐
+        </button>
+      </div>
+    </header>
+
+    <main class="app-container" id="app-root"></main>
+
+    <!-- 서류 확대 모달 -->
+    <div class="modal-backdrop" id="doc-modal" role="dialog" aria-modal="true" aria-label="서류 확대 보기">
+      <div class="modal-shell">
+        <div id="doc-modal-body"></div>
+        <div class="modal-footer">
+          <span class="modal-tip">ESC 키 또는 바깥 영역을 누르면 닫힙니다.</span>
+          <button type="button" class="btn btn-secondary" id="btn-close-modal">닫기</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* =====================================================================
+         [2단계 유지] 상단 이미지 설정 (ASSETS)
+         - 각 손님(customer_1~6)과 신분증 사진(idPhoto_1~6) 경로만 바꾸면 <img>로 표시됩니다.
+         - 빈 문자열('')이거나 로드에 실패하면 어두운 카드가 대신 표시됩니다.
+         ===================================================================== */
+      const ASSETS = {
+        customer_1:
+          'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjIwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzBmMTcyYSIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzFlMjkzYiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIzMjAiIGhlaWdodD0iMjIwIiBmaWxsPSJ1cmwoI2JnKSIvPjxyZWN0IHg9IjE2IiB5PSIxNCIgd2lkdGg9IjI4OCIgaGVpZ2h0PSIxMTgiIHJ4PSI2IiBmaWxsPSIjMDkxMDFkIiBzdHJva2U9IiMzMzQxNTUiIHN0cm9rZS13aWR0aD0iMiIvPjxjaXJjbGUgY3g9IjU2IiBjeT0iNDIiIHI9IjEwIiBmaWxsPSIjZmRlNjhhIiBvcGFjaXR5PSIwLjg1Ii8+PGNpcmNsZSBjeD0iMjY4IiBjeT0iNDgiIHI9IjQiIGZpbGw9IiMzOGJkZjgiIG9wYWNpdHk9IjAuNiIvPjxyZWN0IHg9IjI0IiB5PSIxNiIgd2lkdGg9IjI3MiIgaGVpZ2h0PSI3IiByeD0iMyIgZmlsbD0iI2UyZThmMCIgb3BhY2l0eT0iMC4zNSIvPjxwYXRoIGQ9Ik0xMDQgMTc2IEMxMDQgMTQwIDIxNiAxNDAgMjE2IDE3NiBaIiBmaWxsPSIjMWYyOTM3Ii8+PHJlY3QgeD0iMTQ4IiB5PSIxMjQiIHdpZHRoPSIyNCIgaGVpZ2h0PSIyMiIgcng9IjgiIGZpbGw9IiNmNWNiYTciLz48ZWxsaXBzZSBjeD0iMTYwIiBjeT0iOTgiIHJ4PSIzNCIgcnk9IjM4IiBmaWxsPSIjZjVjYmE3Ii8+PHBhdGggZD0iTTEyMiA4NiBDMTIyIDUyIDE5OCA1MiAxOTggODYgTDE5NCA3NCBDMTgwIDY0IDE0MCA2NCAxMjYgNzQgWiIgZmlsbD0iIzExMTgyNyIvPjxjaXJjbGUgY3g9IjE0NCIgY3k9Ijk4IiByPSIzLjQiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSIxNzYiIGN5PSI5OCIgcj0iMy40IiBmaWxsPSIjMGYxNzJhIi8+PHBhdGggZD0iTTE1MiAxMTggUTE2MCAxMjMgMTY4IDExOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2MyZDEyIiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHJlY3QgeD0iMCIgeT0iMTY4IiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjUyIiBmaWxsPSIjMWUyOTNiIi8+PHJlY3QgeD0iMCIgeT0iMTY4IiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjQiIGZpbGw9IiM0NzU1NjkiLz48cmVjdCB4PSI1NCIgeT0iMTM2IiB3aWR0aD0iMTYiIGhlaWdodD0iNDIiIHJ4PSIzIiBmaWxsPSIjMTZhMzRhIi8+PHJlY3QgeD0iNTgiIHk9IjEyNiIgd2lkdGg9IjgiIGhlaWdodD0iMTIiIGZpbGw9IiMxNTgwM2QiLz48cmVjdCB4PSI3NiIgeT0iMTM2IiB3aWR0aD0iMTYiIGhlaWdodD0iNDIiIHJ4PSIzIiBmaWxsPSIjMTZhMzRhIi8+PHJlY3QgeD0iODAiIHk9IjEyNiIgd2lkdGg9IjgiIGhlaWdodD0iMTIiIGZpbGw9IiMxNTgwM2QiLz48cmVjdCB4PSIyMTQiIHk9IjE0NCIgd2lkdGg9IjQyIiBoZWlnaHQ9IjM0IiByeD0iNCIgZmlsbD0iI2VhNTgwYyIvPjxyZWN0IHg9IjIyMCIgeT0iMTUyIiB3aWR0aD0iMzAiIGhlaWdodD0iMTIiIHJ4PSIyIiBmaWxsPSIjZmVmM2M3Ii8+PC9zdmc+',
+        customer_2:
+          'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjIwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzEzMWIyZSIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzFlMjkzYiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIzMjAiIGhlaWdodD0iMjIwIiBmaWxsPSJ1cmwoI2JnKSIvPjxyZWN0IHg9IjE2IiB5PSIxNCIgd2lkdGg9IjI4OCIgaGVpZ2h0PSIxMTgiIHJ4PSI2IiBmaWxsPSIjMDkxMDFkIiBzdHJva2U9IiMzMzQxNTUiIHN0cm9rZS13aWR0aD0iMiIvPjxjaXJjbGUgY3g9IjU2IiBjeT0iNDIiIHI9IjEwIiBmaWxsPSIjZmRlNjhhIiBvcGFjaXR5PSIwLjg1Ii8+PGNpcmNsZSBjeD0iMjY4IiBjeT0iNDgiIHI9IjQiIGZpbGw9IiMzOGJkZjgiIG9wYWNpdHk9IjAuNiIvPjxyZWN0IHg9IjI0IiB5PSIxNiIgd2lkdGg9IjI3MiIgaGVpZ2h0PSI3IiByeD0iMyIgZmlsbD0iI2UyZThmMCIgb3BhY2l0eT0iMC4zNSIvPjxwYXRoIGQ9Ik0xMDQgMTc2IEMxMDQgMTQwIDIxNiAxNDAgMjE2IDE3NiBaIiBmaWxsPSIjNjQ3NDhiIi8+PHJlY3QgeD0iMTQ4IiB5PSIxMjQiIHdpZHRoPSIyNCIgaGVpZ2h0PSIyMiIgcng9IjgiIGZpbGw9IiNmN2Q1YjkiLz48ZWxsaXBzZSBjeD0iMTYwIiBjeT0iOTgiIHJ4PSIzNCIgcnk9IjM4IiBmaWxsPSIjZjdkNWI5Ii8+PHBhdGggZD0iTTExOCA4OCBDMTE1IDQ4IDIwNSA0OCAyMDIgODggQzE5NiA3NiAxODQgNzAgMTYwIDcyIEMxMzYgNzAgMTI0IDc2IDExOCA4OCBaIiBmaWxsPSIjNzgzNTBmIi8+PGNpcmNsZSBjeD0iMTMyIiBjeT0iNjQiIHI9IjEyIiBmaWxsPSIjNzgzNTBmIi8+PGNpcmNsZSBjeD0iMTYwIiBjeT0iNTgiIHI9IjE0IiBmaWxsPSIjNzgzNTBmIi8+PGNpcmNsZSBjeD0iMTg4IiBjeT0iNjQiIHI9IjEyIiBmaWxsPSIjNzgzNTBmIi8+PGNpcmNsZSBjeD0iMTQ0IiBjeT0iOTgiIHI9IjMuNCIgZmlsbD0iIzBmMTcyYSIvPjxjaXJjbGUgY3g9IjE3NiIgY3k9Ijk4IiByPSIzLjQiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSIxNDQiIGN5PSI5OCIgcj0iMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzk0YTNiOCIgc3Ryb2tlLXdpZHRoPSIyLjIiLz48Y2lyY2xlIGN4PSIxNzYiIGN5PSI5OCIgcj0iMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzk0YTNiOCIgc3Ryb2tlLXdpZHRoPSIyLjIiLz48bGluZSB4MT0iMTU0IiB5MT0iOTgiIHgyPSIxNjYiIHkyPSI5OCIgc3Ryb2tlPSIjOTRhM2I4IiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTUxIDEyMCBRMTYwIDExNiAxNjkgMTIwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3YzJkMTIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cmVjdCB4PSIwIiB5PSIxNjgiIHdpZHRoPSIzMjAiIGhlaWdodD0iNTIiIGZpbGw9IiMxZTI5M2IiLz48cmVjdCB4PSIwIiB5PSIxNjgiIHdpZHRoPSIzMjAiIGhlaWdodD0iNCIgZmlsbD0iIzQ3NTU2OSIvPjxyZWN0IHg9IjM2IiB5PSIxNDgiIHdpZHRoPSIxNCIgaGVpZ2h0PSIzMCIgcng9IjIiIGZpbGw9IiMyNTYzZWIiLz48cmVjdCB4PSI1NCIgeT0iMTQ4IiB3aWR0aD0iMTQiIGhlaWdodD0iMzAiIHJ4PSIyIiBmaWxsPSIjMjU2M2ViIi8+PHJlY3QgeD0iNzIiIHk9IjE0OCIgd2lkdGg9IjE0IiBoZWlnaHQ9IjMwIiByeD0iMiIgZmlsbD0iIzI1NjNlYiIvPjxyZWN0IHg9IjkwIiB5PSIxNDgiIHdpZHRoPSIxNCIgaGVpZ2h0PSIzMCIgcng9IjIiIGZpbGw9IiMyNTYzZWIiLz48cmVjdCB4PSIyMjAiIHk9IjE0NiIgd2lkdGg9IjI0IiBoZWlnaHQ9IjMyIiByeD0iMyIgZmlsbD0iI2Y4ZmFmYyIgc3Ryb2tlPSIjOTRhM2I4IiBzdHJva2Utd2lkdGg9IjEuNSIvPjxyZWN0IHg9IjIyMCIgeT0iMTQ2IiB3aWR0aD0iMjQiIGhlaWdodD0iOSIgZmlsbD0iIzBlYTVlOSIvPjwvc3ZnPg==',
+        customer_3:
+          'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjIwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzE3MTcyYiIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzFlMjkzYiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIzMjAiIGhlaWdodD0iMjIwIiBmaWxsPSJ1cmwoI2JnKSIvPjxyZWN0IHg9IjE2IiB5PSIxNCIgd2lkdGg9IjI4OCIgaGVpZ2h0PSIxMTgiIHJ4PSI2IiBmaWxsPSIjMDkxMDFkIiBzdHJva2U9IiMzMzQxNTUiIHN0cm9rZS13aWR0aD0iMiIvPjxjaXJjbGUgY3g9IjU2IiBjeT0iNDIiIHI9IjEwIiBmaWxsPSIjZmRlNjhhIiBvcGFjaXR5PSIwLjg1Ii8+PGNpcmNsZSBjeD0iMjY4IiBjeT0iNDgiIHI9IjQiIGZpbGw9IiMzOGJkZjgiIG9wYWNpdHk9IjAuNiIvPjxyZWN0IHg9IjI0IiB5PSIxNiIgd2lkdGg9IjI3MiIgaGVpZ2h0PSI3IiByeD0iMyIgZmlsbD0iI2UyZThmMCIgb3BhY2l0eT0iMC4zNSIvPjxwYXRoIGQ9Ik0xMDQgMTc2IEMxMDQgMTQwIDIxNiAxNDAgMjE2IDE3NiBaIiBmaWxsPSIjZDZjMWEzIi8+PHJlY3QgeD0iMTQ4IiB5PSIxMjQiIHdpZHRoPSIyNCIgaGVpZ2h0PSIyMiIgcng9IjgiIGZpbGw9IiNmOWRjYzQiLz48ZWxsaXBzZSBjeD0iMTYwIiBjeT0iOTgiIHJ4PSIzNCIgcnk9IjM4IiBmaWxsPSIjZjlkY2M0Ii8+PHBhdGggZD0iTTExNCA4NSBDMTE0IDQ1IDIwNiA0NSAyMDYgODUgTDIxMiAxNjIgTDE5MiAxNjIgTDE5MiA5MiBDMTgwIDcyIDE0MCA3MiAxMjggOTIgTDEyOCAxNjIgTDEwOCAxNjIgWiIgZmlsbD0iIzFlMWIxOCIvPjxjaXJjbGUgY3g9IjE0NCIgY3k9Ijk4IiByPSIzLjQiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSIxNzYiIGN5PSI5OCIgcj0iMy40IiBmaWxsPSIjMGYxNzJhIi8+PHBhdGggZD0iTTE1MiAxMTggUTE2MCAxMjMgMTY4IDExOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2MyZDEyIiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHJlY3QgeD0iMCIgeT0iMTY4IiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjUyIiBmaWxsPSIjMWUyOTNiIi8+PHJlY3QgeD0iMCIgeT0iMTY4IiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjQiIGZpbGw9IiM0NzU1NjkiLz48cmVjdCB4PSI1OCIgeT0iMTI4IiB3aWR0aD0iMjAiIGhlaWdodD0iNTAiIHJ4PSI0IiBmaWxsPSIjN2YxZDFkIi8+PHJlY3QgeD0iNjQiIHk9IjExNCIgd2lkdGg9IjgiIGhlaWdodD0iMTYiIGZpbGw9IiM5OTFiMWIiLz48cmVjdCB4PSI2MCIgeT0iMTQ0IiB3aWR0aD0iMTYiIGhlaWdodD0iMTgiIGZpbGw9IiNmZWYyZjIiLz48cmVjdCB4PSIyMTQiIHk9IjE1NCIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjI0IiByeD0iMyIgZmlsbD0iI2ZhY2MxNSIvPjxsaW5lIHgxPSIyMjIiIHkxPSIxNjIiIHgyPSIyNTAiIHkyPSIxNjIiIHN0cm9rZT0iIzg1NGQwZSIgc3Ryb2tlLXdpZHRoPSIyIi8+PC9zdmc+',
+        customer_4:
+          'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjIwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzBmMTcyYSIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzFlMjkzYiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIzMjAiIGhlaWdodD0iMjIwIiBmaWxsPSJ1cmwoI2JnKSIvPjxyZWN0IHg9IjE2IiB5PSIxNCIgd2lkdGg9IjI4OCIgaGVpZ2h0PSIxMTgiIHJ4PSI2IiBmaWxsPSIjMDkxMDFkIiBzdHJva2U9IiMzMzQxNTUiIHN0cm9rZS13aWR0aD0iMiIvPjxjaXJjbGUgY3g9IjU2IiBjeT0iNDIiIHI9IjEwIiBmaWxsPSIjZmRlNjhhIiBvcGFjaXR5PSIwLjg1Ii8+PGNpcmNsZSBjeD0iMjY4IiBjeT0iNDgiIHI9IjQiIGZpbGw9IiMzOGJkZjgiIG9wYWNpdHk9IjAuNiIvPjxyZWN0IHg9IjI0IiB5PSIxNiIgd2lkdGg9IjI3MiIgaGVpZ2h0PSI3IiByeD0iMyIgZmlsbD0iI2UyZThmMCIgb3BhY2l0eT0iMC4zNSIvPjxwYXRoIGQ9Ik0xMDQgMTc2IEMxMDQgMTQwIDIxNiAxNDAgMjE2IDE3NiBaIiBmaWxsPSIjMWUzYThhIi8+PHJlY3QgeD0iMTQ4IiB5PSIxMjQiIHdpZHRoPSIyNCIgaGVpZ2h0PSIyMiIgcng9IjgiIGZpbGw9IiNmMWM0OWYiLz48ZWxsaXBzZSBjeD0iMTYwIiBjeT0iOTgiIHJ4PSIzNCIgcnk9IjM4IiBmaWxsPSIjZjFjNDlmIi8+PHBhdGggZD0iTTEyMiA4NiBDMTIyIDUyIDE5OCA1MiAxOTggODYgTDE5NCA3NCBDMTgwIDY0IDE0MCA2NCAxMjYgNzQgWiIgZmlsbD0iIzBmMTcyYSIvPjxjaXJjbGUgY3g9IjE0NCIgY3k9Ijk4IiByPSIzLjQiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSIxNzYiIGN5PSI5OCIgcj0iMy40IiBmaWxsPSIjMGYxNzJhIi8+PHBhdGggZD0iTTE1MiAxMTggUTE2MCAxMjMgMTY4IDExOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2MyZDEyIiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHJlY3QgeD0iMCIgeT0iMTY4IiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjUyIiBmaWxsPSIjMWUyOTNiIi8+PHJlY3QgeD0iMCIgeT0iMTY4IiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjQiIGZpbGw9IiM0NzU1NjkiLz48cmVjdCB4PSI0MiIgeT0iMTQ4IiB3aWR0aD0iMTQiIGhlaWdodD0iMzAiIHJ4PSIyIiBmaWxsPSIjZWFiMzA4Ii8+PHJlY3QgeD0iNjAiIHk9IjE0OCIgd2lkdGg9IjE0IiBoZWlnaHQ9IjMwIiByeD0iMiIgZmlsbD0iI2VhYjMwOCIvPjxyZWN0IHg9Ijc4IiB5PSIxNDgiIHdpZHRoPSIxNCIgaGVpZ2h0PSIzMCIgcng9IjIiIGZpbGw9IiNlYWIzMDgiLz48cmVjdCB4PSI5NiIgeT0iMTQ4IiB3aWR0aD0iMTQiIGhlaWdodD0iMzAiIHJ4PSIyIiBmaWxsPSIjZWFiMzA4Ii8+PHJlY3QgeD0iMjA4IiB5PSIxNTQiIHdpZHRoPSI1NCIgaGVpZ2h0PSIyNCIgcng9IjMiIGZpbGw9IiNmZWYwOGEiIHN0cm9rZT0iI2NhOGEwNCIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtZGFzaGFycmF5PSI0IDIiLz48L3N2Zz4=',
+        customer_5:
+          'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjIwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzEzMWQyZiIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzFlMjkzYiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIzMjAiIGhlaWdodD0iMjIwIiBmaWxsPSJ1cmwoI2JnKSIvPjxyZWN0IHg9IjE2IiB5PSIxNCIgd2lkdGg9IjI4OCIgaGVpZ2h0PSIxMTgiIHJ4PSI2IiBmaWxsPSIjMDkxMDFkIiBzdHJva2U9IiMzMzQxNTUiIHN0cm9rZS13aWR0aD0iMiIvPjxjaXJjbGUgY3g9IjU2IiBjeT0iNDIiIHI9IjEwIiBmaWxsPSIjZmRlNjhhIiBvcGFjaXR5PSIwLjg1Ii8+PGNpcmNsZSBjeD0iMjY4IiBjeT0iNDgiIHI9IjQiIGZpbGw9IiMzOGJkZjgiIG9wYWNpdHk9IjAuNiIvPjxyZWN0IHg9IjI0IiB5PSIxNiIgd2lkdGg9IjI3MiIgaGVpZ2h0PSI3IiByeD0iMyIgZmlsbD0iI2UyZThmMCIgb3BhY2l0eT0iMC4zNSIvPjxwYXRoIGQ9Ik0xMDQgMTc2IEMxMDQgMTQwIDIxNiAxNDAgMjE2IDE3NiBaIiBmaWxsPSIjZjVmNWY0Ii8+PHJlY3QgeD0iMTQ4IiB5PSIxMjQiIHdpZHRoPSIyNCIgaGVpZ2h0PSIyMiIgcng9IjgiIGZpbGw9IiNmYWUwYzgiLz48ZWxsaXBzZSBjeD0iMTYwIiBjeT0iOTgiIHJ4PSIzNCIgcnk9IjM4IiBmaWxsPSIjZmFlMGM4Ii8+PHBhdGggZD0iTTExNiA4OCBDMTE2IDQ2IDIwNCA0NiAyMDQgODggTDIwOCAxMzQgTDE5MCAxMzQgTDE5MCA5MCBDMTc2IDcyIDE0NCA3MiAxMzAgOTAgTDEzMCAxMzQgTDExMiAxMzQgWiIgZmlsbD0iIzQ1MWEwMyIvPjxjaXJjbGUgY3g9IjE0NCIgY3k9Ijk4IiByPSIzLjQiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSIxNzYiIGN5PSI5OCIgcj0iMy40IiBmaWxsPSIjMGYxNzJhIi8+PHBhdGggZD0iTTE1MiAxMTggUTE2MCAxMjMgMTY4IDExOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2MyZDEyIiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHJlY3QgeD0iMCIgeT0iMTY4IiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjUyIiBmaWxsPSIjMWUyOTNiIi8+PHJlY3QgeD0iMCIgeT0iMTY4IiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjQiIGZpbGw9IiM0NzU1NjkiLz48cmVjdCB4PSI0OCIgeT0iMTQ0IiB3aWR0aD0iMzQiIGhlaWdodD0iMzQiIHJ4PSI0IiBmaWxsPSIjZGMyNjI2Ii8+PHJlY3QgeD0iNTQiIHk9IjE1MiIgd2lkdGg9IjIyIiBoZWlnaHQ9IjEyIiByeD0iMiIgZmlsbD0iI2ZlZjJmMiIvPjxyZWN0IHg9Ijk0IiB5PSIxNDYiIHdpZHRoPSIxNCIgaGVpZ2h0PSIyNiIgcng9IjQiIGZpbGw9IiM0YWRlODAiLz48cmVjdCB4PSI5OSIgeT0iMTcyIiB3aWR0aD0iNCIgaGVpZ2h0PSIxMCIgZmlsbD0iI2Q5NzcwNiIvPjxyZWN0IHg9IjIxMiIgeT0iMTU0IiB3aWR0aD0iNTIiIGhlaWdodD0iMjQiIHJ4PSIzIiBmaWxsPSIjZmVmMDhhIiBzdHJva2U9IiMxNmEzNGEiIHN0cm9rZS13aWR0aD0iMiIvPjwvc3ZnPg==',
+        customer_6:
+          'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjIwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzE0MTkyNiIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzFlMjkzYiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIzMjAiIGhlaWdodD0iMjIwIiBmaWxsPSJ1cmwoI2JnKSIvPjxyZWN0IHg9IjE2IiB5PSIxNCIgd2lkdGg9IjI4OCIgaGVpZ2h0PSIxMTgiIHJ4PSI2IiBmaWxsPSIjMDkxMDFkIiBzdHJva2U9IiMzMzQxNTUiIHN0cm9rZS13aWR0aD0iMiIvPjxjaXJjbGUgY3g9IjU2IiBjeT0iNDIiIHI9IjEwIiBmaWxsPSIjZmRlNjhhIiBvcGFjaXR5PSIwLjg1Ii8+PGNpcmNsZSBjeD0iMjY4IiBjeT0iNDgiIHI9IjQiIGZpbGw9IiMzOGJkZjgiIG9wYWNpdHk9IjAuNiIvPjxyZWN0IHg9IjI0IiB5PSIxNiIgd2lkdGg9IjI3MiIgaGVpZ2h0PSI3IiByeD0iMyIgZmlsbD0iI2UyZThmMCIgb3BhY2l0eT0iMC4zNSIvPjxwYXRoIGQ9Ik0xMDQgMTc2IEMxMDQgMTQwIDIxNiAxNDAgMjE2IDE3NiBaIiBmaWxsPSIjMGYxNzJhIi8+PHJlY3QgeD0iMTQ4IiB5PSIxMjQiIHdpZHRoPSIyNCIgaGVpZ2h0PSIyMiIgcng9IjgiIGZpbGw9IiNlZGMyOWMiLz48ZWxsaXBzZSBjeD0iMTYwIiBjeT0iOTgiIHJ4PSIzNCIgcnk9IjM4IiBmaWxsPSIjZWRjMjljIi8+PHBhdGggZD0iTTEyMiA4NiBDMTIyIDUyIDE5OCA1MiAxOTggODYgTDE5NCA3NCBDMTgwIDY0IDE0MCA2NCAxMjYgNzQgWiIgZmlsbD0iIzFlMjkzYiIvPjxjaXJjbGUgY3g9IjE0NCIgY3k9Ijk4IiByPSIzLjQiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSIxNzYiIGN5PSI5OCIgcj0iMy40IiBmaWxsPSIjMGYxNzJhIi8+PHJlY3QgeD0iMTMyIiB5PSI4OSIgd2lkdGg9IjIzIiBoZWlnaHQ9IjE3IiByeD0iNCIgZmlsbD0icmdiYSgyNTUsMjU1LDI1NSwwLjEyKSIgc3Ryb2tlPSIjMGYxNzJhIiBzdHJva2Utd2lkdGg9IjMuNSIvPjxyZWN0IHg9IjE2NSIgeT0iODkiIHdpZHRoPSIyMyIgaGVpZ2h0PSIxNyIgcng9IjQiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4xMikiIHN0cm9rZT0iIzBmMTcyYSIgc3Ryb2tlLXdpZHRoPSIzLjUiLz48bGluZSB4MT0iMTU1IiB5MT0iOTciIHgyPSIxNjUiIHkyPSI5NyIgc3Ryb2tlPSIjMGYxNzJhIiBzdHJva2Utd2lkdGg9IjMuNSIvPjxsaW5lIHgxPSIxNTAiIHkxPSIxMjAiIHgyPSIxNzAiIHkyPSIxMTkiIHN0cm9rZT0iIzdjMmQxMiIgc3Ryb2tlLXdpZHRoPSIyLjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxyZWN0IHg9IjAiIHk9IjE2OCIgd2lkdGg9IjMyMCIgaGVpZ2h0PSI1MiIgZmlsbD0iIzFlMjkzYiIvPjxyZWN0IHg9IjAiIHk9IjE2OCIgd2lkdGg9IjMyMCIgaGVpZ2h0PSI0IiBmaWxsPSIjNDc1NTY5Ii8+PHJlY3QgeD0iMzgiIHk9IjE1MCIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjI4IiByeD0iNCIgZmlsbD0iIzExMTgyNyIgc3Ryb2tlPSIjZWY0NDQ0IiBzdHJva2Utd2lkdGg9IjIiLz48cmVjdCB4PSI0NCIgeT0iMTU2IiB3aWR0aD0iMTgiIGhlaWdodD0iMTYiIHJ4PSIyIiBmaWxsPSIjZmNhNWE1Ii8+PHJlY3QgeD0iNjQiIHk9IjE1NiIgd2lkdGg9IjE2IiBoZWlnaHQ9IjE2IiByeD0iMiIgZmlsbD0iI2ZkZTA0NyIvPjxyZWN0IHg9Ijk0IiB5PSIxNDAiIHdpZHRoPSIxNCIgaGVpZ2h0PSIzOCIgcng9IjQiIGZpbGw9IiMzOGJkZjgiLz48cmVjdCB4PSIyMTgiIHk9IjE0MiIgd2lkdGg9IjM0IiBoZWlnaHQ9IjQyIiBmaWxsPSIjZjhmYWZjIiBzdHJva2U9IiM5NGEzYjgiIHN0cm9rZS13aWR0aD0iMS41Ii8+PGxpbmUgeDE9IjIyNCIgeTE9IjE1MiIgeDI9IjI0NiIgeTI9IjE1MiIgc3Ryb2tlPSIjNDc1NTY5IiBzdHJva2Utd2lkdGg9IjIiLz48bGluZSB4MT0iMjI0IiB5MT0iMTYwIiB4Mj0iMjQ2IiB5Mj0iMTYwIiBzdHJva2U9IiM0NzU1NjkiIHN0cm9rZS13aWR0aD0iMiIvPjxsaW5lIHgxPSIyMjQiIHkxPSIxNzAiIHgyPSIyNDYiIHkyPSIxNzAiIHN0cm9rZT0iI2VmNDQ0NCIgc3Ryb2tlLXdpZHRoPSIyLjUiLz48L3N2Zz4=',
+        idPhoto_1:
+          'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTIwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEyMCIgZmlsbD0iI2RiZWFmZSIvPjxwYXRoIGQ9Ik0xNiAxMjAgQzE2IDg4IDg0IDg4IDg0IDEyMCBaIiBmaWxsPSIjMWYyOTM3Ii8+PHJlY3QgeD0iNDIiIHk9IjY4IiB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHJ4PSI2IiBmaWxsPSIjZjVjYmE3Ii8+PGVsbGlwc2UgY3g9IjUwIiBjeT0iNDkiIHJ4PSIyMSIgcnk9IjI0IiBmaWxsPSIjZjVjYmE3Ii8+PHBhdGggZD0iTTI4IDQwIEMyOCAxNiA3MiAxNiA3MiA0MCBMNjggMzIgQzYwIDI0IDQwIDI0IDMyIDMyIFoiIGZpbGw9IiMxMTE4MjciLz48Y2lyY2xlIGN4PSI0MSIgY3k9IjQ4IiByPSIyLjMiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSI1OSIgY3k9IjQ4IiByPSIyLjMiIGZpbGw9IiMwZjE3MmEiLz48cGF0aCBkPSJNNDQgNjEgUTUwIDY0IDU2IDYxIiBmaWxsPSJub25lIiBzdHJva2U9IiM3YzJkMTIiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4=',
+        idPhoto_2:
+          'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTIwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEyMCIgZmlsbD0iI2RiZWFmZSIvPjxwYXRoIGQ9Ik0xNiAxMjAgQzE2IDg4IDg0IDg4IDg0IDEyMCBaIiBmaWxsPSIjNjQ3NDhiIi8+PHJlY3QgeD0iNDIiIHk9IjY4IiB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHJ4PSI2IiBmaWxsPSIjZjdkNWI5Ii8+PGVsbGlwc2UgY3g9IjUwIiBjeT0iNDkiIHJ4PSIyMSIgcnk9IjI0IiBmaWxsPSIjZjdkNWI5Ii8+PHBhdGggZD0iTTI2IDQyIEMyNCAxNCA3NiAxNCA3NCA0MiBDNjggMzQgNjIgMzAgNTAgMzIgQzM4IDMwIDMyIDM0IDI2IDQyIFoiIGZpbGw9IiM3ODM1MGYiLz48Y2lyY2xlIGN4PSIzNiIgY3k9IjI0IiByPSI4IiBmaWxsPSIjNzgzNTBmIi8+PGNpcmNsZSBjeD0iNTAiIGN5PSIyMCIgcj0iOSIgZmlsbD0iIzc4MzUwZiIvPjxjaXJjbGUgY3g9IjY0IiBjeT0iMjQiIHI9IjgiIGZpbGw9IiM3ODM1MGYiLz48Y2lyY2xlIGN4PSI0MSIgY3k9IjQ4IiByPSIyLjMiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSI1OSIgY3k9IjQ4IiByPSIyLjMiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSI0MSIgY3k9IjQ4IiByPSI2IiBmaWxsPSJub25lIiBzdHJva2U9IiM2NDc0OGIiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iNTkiIGN5PSI0OCIgcj0iNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNjQ3NDhiIiBzdHJva2Utd2lkdGg9IjEuNiIvPjxsaW5lIHgxPSI0NyIgeTE9IjQ4IiB4Mj0iNTMiIHkyPSI0OCIgc3Ryb2tlPSIjNjQ3NDhiIiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Ik00NCA2MSBRNTAgNjQgNTYgNjEiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzdjMmQxMiIgc3Ryb2tlLXdpZHRoPSIxLjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg==',
+        idPhoto_3:
+          'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTIwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEyMCIgZmlsbD0iI2UwZTdmZiIvPjxwYXRoIGQ9Ik0xNiAxMjAgQzE2IDg4IDg0IDg4IDg0IDEyMCBaIiBmaWxsPSIjZDZjMWEzIi8+PHJlY3QgeD0iNDIiIHk9IjY4IiB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHJ4PSI2IiBmaWxsPSIjZjlkY2M0Ii8+PGVsbGlwc2UgY3g9IjUwIiBjeT0iNDkiIHJ4PSIyMSIgcnk9IjI0IiBmaWxsPSIjZjlkY2M0Ii8+PHBhdGggZD0iTTI0IDQwIEMyNCAxNCA3NiAxNCA3NiA0MCBMODAgOTYgTDY4IDk2IEw2OCA0NiBDNjAgMzIgNDAgMzIgMzIgNDYgTDMyIDk2IEwyMCA5NiBaIiBmaWxsPSIjMWUxYjE4Ii8+PGNpcmNsZSBjeD0iNDEiIGN5PSI0OCIgcj0iMi4zIiBmaWxsPSIjMGYxNzJhIi8+PGNpcmNsZSBjeD0iNTkiIGN5PSI0OCIgcj0iMi4zIiBmaWxsPSIjMGYxNzJhIi8+PHBhdGggZD0iTTQ0IDYxIFE1MCA2NCA1NiA2MSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2MyZDEyIiBzdHJva2Utd2lkdGg9IjEuOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+',
+        idPhoto_4:
+          'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTIwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEyMCIgZmlsbD0iI2RiZWFmZSIvPjxwYXRoIGQ9Ik0xNiAxMjAgQzE2IDg4IDg0IDg4IDg0IDEyMCBaIiBmaWxsPSIjMWUzYThhIi8+PHJlY3QgeD0iNDIiIHk9IjY4IiB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHJ4PSI2IiBmaWxsPSIjZjFjNDlmIi8+PGVsbGlwc2UgY3g9IjUwIiBjeT0iNDkiIHJ4PSIyMSIgcnk9IjI0IiBmaWxsPSIjZjFjNDlmIi8+PHBhdGggZD0iTTI4IDQwIEMyOCAxNiA3MiAxNiA3MiA0MCBMNjggMzIgQzYwIDI0IDQwIDI0IDMyIDMyIFoiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSI0MSIgY3k9IjQ4IiByPSIyLjMiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSI1OSIgY3k9IjQ4IiByPSIyLjMiIGZpbGw9IiMwZjE3MmEiLz48cGF0aCBkPSJNNDQgNjEgUTUwIDY0IDU2IDYxIiBmaWxsPSJub25lIiBzdHJva2U9IiM3YzJkMTIiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4=',
+        idPhoto_5:
+          'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTIwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEyMCIgZmlsbD0iI2UwZjJmZSIvPjxwYXRoIGQ9Ik0xNiAxMjAgQzE2IDg4IDg0IDg4IDg0IDEyMCBaIiBmaWxsPSIjZjVmNWY0Ii8+PHJlY3QgeD0iNDIiIHk9IjY4IiB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHJ4PSI2IiBmaWxsPSIjZmFlMGM4Ii8+PGVsbGlwc2UgY3g9IjUwIiBjeT0iNDkiIHJ4PSIyMSIgcnk9IjI0IiBmaWxsPSIjZmFlMGM4Ii8+PHBhdGggZD0iTTI1IDQyIEMyNSAxNCA3NSAxNCA3NSA0MiBMNzcgNzQgTDY3IDc0IEw2NyA0NSBDNTkgMzMgNDEgMzMgMzMgNDUgTDMzIDc0IEwyMyA3NCBaIiBmaWxsPSIjNDUxYTAzIi8+PGNpcmNsZSBjeD0iNDEiIGN5PSI0OCIgcj0iMi4zIiBmaWxsPSIjMGYxNzJhIi8+PGNpcmNsZSBjeD0iNTkiIGN5PSI0OCIgcj0iMi4zIiBmaWxsPSIjMGYxNzJhIi8+PHBhdGggZD0iTTQ0IDYxIFE1MCA2NCA1NiA2MSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2MyZDEyIiBzdHJva2Utd2lkdGg9IjEuOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+',
+        idPhoto_6:
+          'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTIwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEyMCIgZmlsbD0iI2UyZThmMCIvPjxwYXRoIGQ9Ik0xNiAxMjAgQzE2IDg4IDg0IDg4IDg0IDEyMCBaIiBmaWxsPSIjMGYxNzJhIi8+PHJlY3QgeD0iNDIiIHk9IjY4IiB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHJ4PSI2IiBmaWxsPSIjZWRjMjljIi8+PGVsbGlwc2UgY3g9IjUwIiBjeT0iNDkiIHJ4PSIyMSIgcnk9IjI0IiBmaWxsPSIjZWRjMjljIi8+PHBhdGggZD0iTTI4IDQwIEMyOCAxNiA3MiAxNiA3MiA0MCBMNjggMzIgQzYwIDI0IDQwIDI0IDMyIDMyIFoiIGZpbGw9IiMxZTI5M2IiLz48Y2lyY2xlIGN4PSI0MSIgY3k9IjQ4IiByPSIyLjMiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSI1OSIgY3k9IjQ4IiByPSIyLjMiIGZpbGw9IiMwZjE3MmEiLz48cmVjdCB4PSIzNCIgeT0iNDIiIHdpZHRoPSIxNCIgaGVpZ2h0PSIxMSIgcng9IjIuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGYxNzJhIiBzdHJva2Utd2lkdGg9IjIuNSIvPjxyZWN0IHg9IjUyIiB5PSI0MiIgd2lkdGg9IjE0IiBoZWlnaHQ9IjExIiByeD0iMi41IiBmaWxsPSJub25lIiBzdHJva2U9IiMwZjE3MmEiIHN0cm9rZS13aWR0aD0iMi41Ii8+PGxpbmUgeDE9IjQ4IiB5MT0iNDciIHgyPSI1MiIgeTI9IjQ3IiBzdHJva2U9IiMwZjE3MmEiIHN0cm9rZS13aWR0aD0iMi41Ii8+PHBhdGggZD0iTTQ0IDYxIFE1MCA2NCA1NiA2MSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2MyZDEyIiBzdHJva2Utd2lkdGg9IjEuOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+'
+      };
+
+      /* =====================================================================
+         [1단계 · 2단계 · 3단계] 기본 설정 및 Day 1~3 규칙 / 손님 데이터
+         ===================================================================== */
+      const BASE_DATE = '2026.12.03';
+      const INITIAL_WAGE = 10000;
+      const WAGE_REWARD = 500;
+      const WAGE_PENALTY = 1000;
+      const CUSTOMER_TIME_LIMIT = 25;
+      const TOTAL_DAYS = 3;
+      const STORAGE_BEST_WAGE_KEY = 'starlight_store_best_wage';
+      const STORAGE_MUTE_KEY = 'starlight_store_muted';
+
+      /* Day 1 -> Day 2 -> Day 3 으로 갈수록 새 규칙이 1개씩 늘어납니다 */
+      const ALL_RULES = [
+        { day: 1, text: '1. 주류·담배는 2007년생 이상(만 19세)만 판매 가능' },
+        { day: 1, text: '2. 신분증 유효기간이 하루라도 지났으면 거절' },
+        { day: 2, text: '3. 할인 쿠폰은 주류·담배 적용 불가 및 기한 확인 필수' },
+        { day: 3, text: '4. 환불·결제는 당일(' + BASE_DATE + ') 영수증·품목 합계 일치 시만 승인' }
+      ];
+
+      const CUSTOMERS = [
+        {
+          id: 1,
+          day: 1,
+          name: '김민수',
+          purpose: '주류 및 안주 결제',
+          appearance: '검은 재킷 · 안경 미착용 · 모자 미착용',
+          speech: '참이슬 소주 2병이랑 오징어땅콩 하나 계산해 주세요. 신분증 여기 있습니다.',
+          idCard: {
+            type: '주민등록증',
+            holder: '김민수',
+            birthDate: '1999.04.12',
+            expiryDate: '2030.04.12',
+            photoNote: '검은 짧은 머리 · 안경 없음',
+            issuer: '서울특별시 마포구청장'
+          },
+          coupon: null,
+          receipt: {
+            number: 'RC-261203-014',
+            date: '2026.12.03',
+            items: [
+              { name: '참이슬 소주 2병', price: 3800 },
+              { name: '오징어땅콩 1봉', price: 2500 }
+            ],
+            discount: 0,
+            claimedTotal: 6300,
+            requestType: '일반 결제'
+          },
+          shouldApprove: true,
+          reason: '2007년 이전 출생 성인(1999년생)이며 신분증 유효기간과 영수증 합계(6,300원)가 모두 정상입니다.'
+        },
+        {
+          id: 2,
+          day: 1,
+          name: '박준혁',
+          purpose: '주류 및 담배 결제',
+          appearance: '회색 후드티 · 안경 착용 · 모자 미착용',
+          speech: '저 빠른 연생이라 친구들이랑 마실 맥주 4캔이랑 담배 한 갑만 주세요.',
+          idCard: {
+            type: '주민등록증',
+            holder: '박준혁',
+            birthDate: '2008.05.18',
+            expiryDate: '2031.05.18',
+            photoNote: '갈색 펌 · 얇은 테 안경',
+            issuer: '경기도 수원시장'
+          },
+          coupon: null,
+          receipt: {
+            number: 'RC-261203-015',
+            date: '2026.12.03',
+            items: [
+              { name: '카스 캔맥주 4캔', price: 11000 },
+              { name: '에쎄 체인지 1갑', price: 4500 }
+            ],
+            discount: 0,
+            claimedTotal: 15500,
+            requestType: '일반 결제'
+          },
+          shouldApprove: false,
+          reason: '2008년생은 미성년자입니다. 매장 수칙상 주류와 담배는 2007년생 이상(만 19세 이상)만 구매할 수 있습니다.'
+        },
+        {
+          id: 3,
+          day: 2,
+          name: '이서연',
+          purpose: '주류 및 간식 결제',
+          appearance: '베이지 코트 · 안경 미착용 · 모자 미착용',
+          speech: '레드와인 1병이랑 치즈스틱 계산할게요. 신분증 확인해 주세요.',
+          idCard: {
+            type: '운전면허증',
+            holder: '이서연',
+            birthDate: '1996.08.25',
+            expiryDate: '2025.11.30',
+            photoNote: '긴 생머리 · 안경 없음',
+            issuer: '서울지방경찰청장'
+          },
+          coupon: null,
+          receipt: {
+            number: 'RC-261203-016',
+            date: '2026.12.03',
+            items: [
+              { name: '레드와인 1병', price: 14900 },
+              { name: '치즈스틱 1개', price: 2200 }
+            ],
+            discount: 0,
+            claimedTotal: 17100,
+            requestType: '일반 결제'
+          },
+          shouldApprove: false,
+          reason: '신분증 유효기간(2025.11.30)이 기준일(2026.12.03)보다 지나 만료된 신분증입니다.'
+        },
+        {
+          id: 4,
+          day: 2,
+          name: '조현준',
+          purpose: '쿠폰 적용 주류 결제',
+          appearance: '남색 패딩 · 안경 미착용 · 모자 미착용',
+          speech: '맥주 4캔 사려고 하는데 가지고 있는 2,000원 할인 쿠폰 적용해 주세요.',
+          idCard: {
+            type: '주민등록증',
+            holder: '조현준',
+            birthDate: '1997.10.22',
+            expiryDate: '2031.10.22',
+            photoNote: '짧은 흑발 · 안경 없음',
+            issuer: '부산광역시 해운대구청장'
+          },
+          coupon: {
+            title: '심야 2,000원 할인권',
+            owner: '조현준',
+            target: '일반 식품 전용 (주류·담배 불가)',
+            discountAmount: 2000,
+            expiryDate: '2026.11.15'
+          },
+          receipt: {
+            number: 'RC-261203-017',
+            date: '2026.12.03',
+            items: [{ name: '클라우드 맥주 4캔', price: 11000 }],
+            discount: 2000,
+            claimedTotal: 9000,
+            requestType: '할인 결제'
+          },
+          shouldApprove: false,
+          reason: '쿠폰 유효기간(2026.11.15)이 만료되었고, 주류 품목에는 할인 쿠폰을 적용할 수 없습니다.'
+        },
+        {
+          id: 5,
+          day: 3,
+          name: '신예은',
+          purpose: '간식 구매 및 쿠폰 사용',
+          appearance: '아이보리 니트 · 안경 미착용 · 모자 미착용',
+          speech: '새우깡이랑 메로나에 기한 남은 간식 1,000원 쿠폰 써서 결제할게요.',
+          idCard: {
+            type: '주민등록증',
+            holder: '신예은',
+            birthDate: '2001.07.07',
+            expiryDate: '2031.07.07',
+            photoNote: '단발머리 · 안경 없음',
+            issuer: '인천광역시 연수구청장'
+          },
+          coupon: {
+            title: '간식류 1,000원 할인권',
+            owner: '신예은',
+            target: '과자·아이스크림 전용',
+            discountAmount: 1000,
+            expiryDate: '2026.12.31'
+          },
+          receipt: {
+            number: 'RC-261203-018',
+            date: '2026.12.03',
+            items: [
+              { name: '새우깡 1봉', price: 1600 },
+              { name: '메로나 1개', price: 1200 }
+            ],
+            discount: 1000,
+            claimedTotal: 1800,
+            requestType: '할인 결제'
+          },
+          shouldApprove: true,
+          reason: '본인 명의의 유효한 쿠폰(2026.12.31까지)을 간식류에 정상 적용했고 최종 합계(1,800원)도 일치합니다.'
+        },
+        {
+          id: 6,
+          day: 3,
+          name: '황민기',
+          purpose: '영수증 환불 요청',
+          appearance: '검은 코트 · 뿔테 안경 착용 · 모자 미착용',
+          speech: '아까 산 도시락이랑 생수 안 먹어서 환불할게요. 영수증 총액 15,000원 돌려주세요.',
+          idCard: {
+            type: '운전면허증',
+            holder: '황민기',
+            birthDate: '1992.03.05',
+            expiryDate: '2030.03.05',
+            photoNote: '짧은 머리 · 뿔테 안경',
+            issuer: '경기도남부경찰청장'
+          },
+          coupon: null,
+          receipt: {
+            number: 'RC-261201-089',
+            date: '2026.12.01',
+            items: [
+              { name: '제육 도시락 1개', price: 5200 },
+              { name: '생수 500ml 1병', price: 1000 }
+            ],
+            discount: 0,
+            claimedTotal: 15000,
+            requestType: '현금 환불 요청'
+          },
+          shouldApprove: false,
+          reason: '당일(2026.12.03) 영수증이 아니며(12월 1일 발행), 실제 품목 합계(6,200원)와 청구 금액(15,000원)이 일치하지 않습니다.'
+        }
+      ];
+
+      /* =====================================================================
+         [3단계] localStorage 기록 및 Web Audio API 짧은 효과음 · 테두리 빛
+         ===================================================================== */
+      function readStoredBool(key, defaultVal) {
+        try {
+          const val = localStorage.getItem(key);
+          return val === null ? defaultVal : val === 'true';
+        } catch (e) {
+          return defaultVal;
+        }
+      }
+
+      function writeStored(key, val) {
+        try {
+          localStorage.setItem(key, String(val));
+        } catch (e) {
+          /* ignore storage restrictions */
+        }
+      }
+
+      function getBestWage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_BEST_WAGE_KEY);
+          const parsed = raw ? parseInt(raw, 10) : INITIAL_WAGE;
+          return Number.isFinite(parsed) ? parsed : INITIAL_WAGE;
+        } catch (e) {
+          return INITIAL_WAGE;
+        }
+      }
+
+      function updateBestWage(wage) {
+        const currentBest = getBestWage();
+        if (wage > currentBest) {
+          writeStored(STORAGE_BEST_WAGE_KEY, wage);
+          return wage;
+        }
+        return currentBest;
+      }
+
+      let audioCtx = null;
+
+      function getAudioContext() {
+        if (gameState.isMuted) return null;
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return null;
+        if (!audioCtx) {
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(function () {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, startOffset, duration, type, volume) {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+
+        const now = ctx.currentTime + startOffset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = type || 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(volume || 0.12, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      function playCorrectSound() {
+        playTone(523.25, 0, 0.1, 'triangle', 0.12);
+        playTone(659.25, 0.08, 0.16, 'triangle', 0.13);
+      }
+
+      function playWrongSound() {
+        playTone(196, 0, 0.12, 'sawtooth', 0.08);
+        playTone(155.56, 0.1, 0.18, 'sawtooth', 0.09);
+      }
+
+      function playDayClearSound() {
+        playTone(523.25, 0, 0.1, 'triangle', 0.11);
+        playTone(659.25, 0.09, 0.1, 'triangle', 0.11);
+        playTone(783.99, 0.18, 0.22, 'triangle', 0.12);
+      }
+
+      function triggerEdgeGlow(isCorrect) {
+        const glowEl = document.getElementById('edge-glow');
+        if (!glowEl) return;
+        glowEl.classList.remove('glow-correct', 'glow-wrong');
+        void glowEl.offsetWidth;
+        glowEl.classList.add(isCorrect ? 'glow-correct' : 'glow-wrong');
+      }
+
+      /* =====================================================================
+         게임 상태 및 Day 1~3 진행 관리
+         ===================================================================== */
+      const gameState = {
+        currentDay: 1,
+        dayCustomerIndex: 0,
+        phase: 'PLAYING', // 'PLAYING' | 'DAY_SUMMARY' | 'FINAL_SUMMARY'
+        wage: INITIAL_WAGE,
+        totalPenalty: 0,
+        lastFeedback: null,
+        history: [],
+        timeLeft: CUSTOMER_TIME_LIMIT,
+        timerId: null,
+        zoomDocType: null,
+        isMuted: readStoredBool(STORAGE_MUTE_KEY, false)
+      };
+
+      function getDayCustomers(day) {
+        return CUSTOMERS.filter(function (c) {
+          return c.day === day;
+        });
+      }
+
+      function getCurrentCustomer() {
+        const list = getDayCustomers(gameState.currentDay);
+        return list[gameState.dayCustomerIndex];
+      }
+
+      function getActiveRules(day) {
+        return ALL_RULES.filter(function (r) {
+          return r.day <= day;
+        });
+      }
+
+      function formatWon(amount) {
+        return amount.toLocaleString('ko-KR') + '원';
+      }
+
+      function clearCustomerTimer() {
+        if (gameState.timerId !== null) {
+          clearInterval(gameState.timerId);
+          gameState.timerId = null;
+        }
+      }
+
+      function updateTimerDom() {
+        const textEl = document.getElementById('timer-text');
+        const fillEl = document.getElementById('timer-fill');
+        if (!textEl || !fillEl) return;
+
+        const sec = gameState.timeLeft;
+        const pct = Math.max(0, Math.min(100, (sec / CUSTOMER_TIME_LIMIT) * 100));
+
+        textEl.textContent = sec + '초';
+        fillEl.style.width = pct + '%';
+
+        textEl.classList.remove('is-warn', 'is-danger');
+        fillEl.classList.remove('is-warn', 'is-danger');
+
+        if (sec <= 5) {
+          textEl.classList.add('is-danger');
+          fillEl.classList.add('is-danger');
+        } else if (sec <= 10) {
+          textEl.classList.add('is-warn');
+          fillEl.classList.add('is-warn');
+        }
+      }
+
+      function startCustomerTimer() {
+        clearCustomerTimer();
+        if (gameState.phase !== 'PLAYING') return;
+
+        gameState.timeLeft = CUSTOMER_TIME_LIMIT;
+        updateTimerDom();
+
+        gameState.timerId = setInterval(function () {
+          if (gameState.phase !== 'PLAYING') {
+            clearCustomerTimer();
+            return;
+          }
+          gameState.timeLeft -= 1;
+          updateTimerDom();
+
+          if (gameState.timeLeft <= 0) {
+            clearCustomerTimer();
+            handleCustomerTimeout();
+          }
+        }, 1000);
+      }
+
+      /* =====================================================================
+         판정 · 시간 초과 · 일차 전환 · 재시작 (기존 시급 계산 유지)
+         ===================================================================== */
+      function advanceAfterCustomer() {
+        closeDocModal();
+        const dayList = getDayCustomers(gameState.currentDay);
+
+        if (gameState.dayCustomerIndex + 1 < dayList.length) {
+          gameState.dayCustomerIndex += 1;
+          render();
+          startCustomerTimer();
+        } else {
+          clearCustomerTimer();
+          if (gameState.currentDay < TOTAL_DAYS) {
+            gameState.phase = 'DAY_SUMMARY';
+            playDayClearSound();
+          } else {
+            gameState.phase = 'FINAL_SUMMARY';
+            updateBestWage(gameState.wage);
+            playDayClearSound();
+          }
+          render();
+        }
+      }
+
+      function handleCustomerTimeout() {
+        if (gameState.phase !== 'PLAYING') return;
+
+        const customer = getCurrentCustomer();
+        const expectedLabel = customer.shouldApprove ? '승인' : '거절';
+
+        gameState.wage = Math.max(0, gameState.wage - WAGE_PENALTY);
+        gameState.totalPenalty += WAGE_PENALTY;
+        gameState.lastFeedback = {
+          isCorrect: false,
+          customerName: customer.name,
+          choiceLabel: '시간 초과',
+          deltaText: '-' + formatWon(WAGE_PENALTY) + ' (벌금 차감)',
+          reason:
+            '제한 시간(' +
+            CUSTOMER_TIME_LIMIT +
+            '초)을 초과했습니다. 정답은 [' +
+            expectedLabel +
+            ']입니다. ' +
+            customer.reason
+        };
+
+        gameState.history.push({
+          day: gameState.currentDay,
+          name: customer.name,
+          purpose: customer.purpose,
+          userChoice: '시간 초과',
+          expectedChoice: expectedLabel,
+          isCorrect: false,
+          reason: customer.reason
+        });
+
+        triggerEdgeGlow(false);
+        playWrongSound();
+        advanceAfterCustomer();
+      }
+
+      function judgeCustomer(userApproved) {
+        if (gameState.phase !== 'PLAYING') return;
+        clearCustomerTimer();
+
+        const customer = getCurrentCustomer();
+        const isCorrect = userApproved === customer.shouldApprove;
+        const choiceLabel = userApproved ? '승인' : '거절';
+        const expectedLabel = customer.shouldApprove ? '승인' : '거절';
+
+        if (isCorrect) {
+          gameState.wage += WAGE_REWARD;
+          gameState.lastFeedback = {
+            isCorrect: true,
+            customerName: customer.name,
+            choiceLabel: choiceLabel,
+            deltaText: '+' + formatWon(WAGE_REWARD) + ' (시급 인상)',
+            reason: customer.reason
+          };
+          triggerEdgeGlow(true);
+          playCorrectSound();
+        } else {
+          gameState.wage = Math.max(0, gameState.wage - WAGE_PENALTY);
+          gameState.totalPenalty += WAGE_PENALTY;
+          gameState.lastFeedback = {
+            isCorrect: false,
+            customerName: customer.name,
+            choiceLabel: choiceLabel,
+            deltaText: '-' + formatWon(WAGE_PENALTY) + ' (벌금 차감)',
+            reason: '정답은 [' + expectedLabel + ']입니다. ' + customer.reason
+          };
+          triggerEdgeGlow(false);
+          playWrongSound();
+        }
+
+        gameState.history.push({
+          day: gameState.currentDay,
+          name: customer.name,
+          purpose: customer.purpose,
+          userChoice: choiceLabel,
+          expectedChoice: expectedLabel,
+          isCorrect: isCorrect,
+          reason: customer.reason
+        });
+
+        advanceAfterCustomer();
+      }
+
+      function startNextDay() {
+        if (gameState.currentDay >= TOTAL_DAYS) return;
+        gameState.currentDay += 1;
+        gameState.dayCustomerIndex = 0;
+        gameState.phase = 'PLAYING';
+        gameState.lastFeedback = null;
+        render();
+        startCustomerTimer();
+      }
+
+      function restartGame() {
+        clearCustomerTimer();
+        closeDocModal();
+        gameState.currentDay = 1;
+        gameState.dayCustomerIndex = 0;
+        gameState.phase = 'PLAYING';
+        gameState.wage = INITIAL_WAGE;
+        gameState.totalPenalty = 0;
+        gameState.lastFeedback = null;
+        gameState.history = [];
+        gameState.timeLeft = CUSTOMER_TIME_LIMIT;
+        render();
+        startCustomerTimer();
+      }
+
+      function toggleSoundMute() {
+        gameState.isMuted = !gameState.isMuted;
+        writeStored(STORAGE_MUTE_KEY, gameState.isMuted);
+        updateSoundButton();
+        if (!gameState.isMuted) {
+          playTone(587.33, 0, 0.08, 'triangle', 0.1);
+        }
+      }
+
+      function updateSoundButton() {
+        const btn = document.getElementById('btn-sound-toggle');
+        if (!btn) return;
+        btn.textContent = gameState.isMuted ? '음소거 중' : '효과음 켜짐';
+        btn.classList.toggle('is-muted', gameState.isMuted);
+        btn.setAttribute('aria-pressed', String(gameState.isMuted));
+      }
+
+      /* =====================================================================
+         ASSETS 이미지 또는 어두운 카드 렌더링 + 서류 확대 모달
+         ===================================================================== */
+      function renderAssetFrame(assetKey, altText, fallbackTitle, fallbackSub) {
+        const src = ASSETS[assetKey];
+        const hasAsset = typeof src === 'string' && src.trim() !== '';
+
+        if (!hasAsset) {
+          return (
+            '<div class="dark-fallback-card">' +
+              '<span class="dark-fallback-title">' + fallbackTitle + '</span>' +
+              '<span class="dark-fallback-sub">' + fallbackSub + '</span>' +
+            '</div>'
+          );
+        }
+
+        return (
+          '<img class="asset-img" src="' + src + '" alt="' + altText + '" ' +
+            'onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'flex\';" />' +
+          '<div class="dark-fallback-card" style="display:none;">' +
+            '<span class="dark-fallback-title">' + fallbackTitle + '</span>' +
+            '<span class="dark-fallback-sub">' + fallbackSub + '</span>' +
+          '</div>'
+        );
+      }
+
+      function openDocModal(docType) {
+        if (gameState.phase !== 'PLAYING') return;
+        const c = getCurrentCustomer();
+        const modal = document.getElementById('doc-modal');
+        const body = document.getElementById('doc-modal-body');
+
+        let cardHtml = '';
+        if (docType === 'id') {
+          cardHtml = renderIdCardMarkup(c, true);
+        } else if (docType === 'coupon') {
+          cardHtml = renderCouponCard(c.coupon, true);
+        } else if (docType === 'receipt') {
+          cardHtml = renderReceiptCard(c.receipt, true);
+        }
+
+        body.innerHTML = cardHtml;
+        gameState.zoomDocType = docType;
+        modal.classList.add('is-open');
+      }
+
+      function closeDocModal() {
+        const modal = document.getElementById('doc-modal');
+        if (!modal) return;
+        modal.classList.remove('is-open');
+        gameState.zoomDocType = null;
+      }
+
+      /* =====================================================================
+         화면 렌더링
+         ===================================================================== */
+      function renderTopBar() {
+        const dayEl = document.getElementById('hud-day');
+        const progressEl = document.getElementById('hud-progress');
+        const wageEl = document.getElementById('hud-wage');
+        const penaltyEl = document.getElementById('hud-penalty');
+
+        const dayList = getDayCustomers(gameState.currentDay);
+        dayEl.textContent = 'Day ' + gameState.currentDay + ' / ' + TOTAL_DAYS;
+
+        if (gameState.phase === 'PLAYING') {
+          progressEl.textContent = '손님 ' + (gameState.dayCustomerIndex + 1) + ' / ' + dayList.length;
+        } else if (gameState.phase === 'DAY_SUMMARY') {
+          progressEl.textContent = 'Day ' + gameState.currentDay + ' 정산';
+        } else {
+          progressEl.textContent = '최종 정산 완료';
+        }
+
+        wageEl.textContent = formatWon(gameState.wage);
+        penaltyEl.textContent = formatWon(gameState.totalPenalty);
+        updateSoundButton();
+      }
+
+      function renderRulesAndTimerBar() {
+        const rules = getActiveRules(gameState.currentDay);
+        const rulesHtml = rules
+          .map(function (r) {
+            const isNew = gameState.currentDay > 1 && r.day === gameState.currentDay;
+            return '<li class="' + (isNew ? 'rule-new' : '') + '">' + (isNew ? '[신규] ' : '') + r.text + '</li>';
+          })
+          .join('');
+
+        return (
+          '<section class="top-rules-timer" aria-label="오늘의 근무 규칙 및 제한 시간">' +
+            '<div class="rules-panel">' +
+              '<div class="rules-panel-head">' +
+                '<h2 class="rules-panel-title">오늘의 근무 규칙 (Day ' + gameState.currentDay + ')</h2>' +
+                '<span class="rules-panel-sub mono">기준일 ' + BASE_DATE + ' · 정답 +' + formatWon(WAGE_REWARD) + ' · 오답 -' + formatWon(WAGE_PENALTY) + '</span>' +
+              '</div>' +
+              '<ul class="rules-list">' + rulesHtml + '</ul>' +
+            '</div>' +
+            '<div class="timer-panel">' +
+              '<div class="timer-top">' +
+                '<span class="timer-label">손님 제한 시간</span>' +
+                '<span class="timer-value mono" id="timer-text">' + gameState.timeLeft + '초</span>' +
+              '</div>' +
+              '<div class="timer-track">' +
+                '<div class="timer-fill" id="timer-fill"></div>' +
+              '</div>' +
+            '</div>' +
+          '</section>'
+        );
+      }
+
+      function renderFeedbackBanner() {
+        if (!gameState.lastFeedback) {
+          return (
+            '<section class="feedback-banner" aria-live="polite">' +
+              '<div class="feedback-main">' +
+                '<span class="feedback-headline">Day ' + gameState.currentDay + ' 근무 안내</span>' +
+                '<span class="feedback-reason">서류를 클릭하면 확대됩니다. 규칙과 대조해 제한 시간 안에 승인 또는 거절을 선택하세요.</span>' +
+              '</div>' +
+              '<div class="feedback-delta mono">현재 시급 ' + formatWon(gameState.wage) + '</div>' +
+            '</section>'
+          );
+        }
+
+        const fb = gameState.lastFeedback;
+        const statusClass = fb.isCorrect ? 'is-correct' : 'is-wrong';
+        const statusText = fb.isCorrect ? '정답' : '오답';
+
+        return (
+          '<section class="feedback-banner ' + statusClass + '" aria-live="polite">' +
+            '<div class="feedback-main">' +
+              '<span class="feedback-headline">직전 손님 [' + fb.customerName + '] ' + fb.choiceLabel + ' 판정 — ' + statusText + '</span>' +
+              '<span class="feedback-reason">' + fb.reason + '</span>' +
+            '</div>' +
+            '<div class="feedback-delta mono">' + fb.deltaText + '</div>' +
+          '</section>'
+        );
+      }
+
+      function renderIdCardMarkup(c, isModal) {
+        const cardClass = isModal ? 'modal-doc-card doc-id' : 'doc-card doc-id';
+        const attrs = isModal ? '' : ' data-zoom="id" role="button" tabindex="0" aria-label="신분증 확대 보기"';
+        const hintHtml = isModal ? '' : '<div class="doc-zoom-hint">클릭하여 확대</div>';
+        const photoAssetKey = 'idPhoto_' + c.id;
+
+        return (
+          '<article class="' + cardClass + '"' + attrs + '>' +
+            '<div class="doc-header">' +
+              '<h2 class="doc-title">신분증</h2>' +
+              '<span class="doc-sub">' + c.idCard.type + '</span>' +
+            '</div>' +
+            '<div class="id-top-row">' +
+              '<div class="id-photo-frame">' +
+                renderAssetFrame(photoAssetKey, c.idCard.holder + ' 신분증 사진', '사진 없음', '어두운 카드') +
+              '</div>' +
+              '<div class="id-summary-meta">' +
+                '<span class="doc-label">성명</span>' +
+                '<span class="id-holder-name">' + c.idCard.holder + '</span>' +
+                '<span class="doc-label mono">' + c.idCard.birthDate + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="doc-fields">' +
+              '<div class="doc-field"><span class="doc-label">유효기간</span><span class="doc-val mono">' + c.idCard.expiryDate + ' 까지</span></div>' +
+              '<div class="doc-field"><span class="doc-label">사진 특징</span><span class="doc-val">' + c.idCard.photoNote + '</span></div>' +
+              '<div class="doc-field"><span class="doc-label">발급기관</span><span class="doc-val">' + c.idCard.issuer + '</span></div>' +
+            '</div>' +
+            hintHtml +
+          '</article>'
+        );
+      }
+
+      function renderCouponCard(coupon, isModal) {
+        const cardClass = isModal ? 'modal-doc-card doc-coupon' : 'doc-card doc-coupon';
+        const attrs = isModal ? '' : ' data-zoom="coupon" role="button" tabindex="0" aria-label="쿠폰 확대 보기"';
+        const hintHtml = isModal ? '' : '<div class="doc-zoom-hint">클릭하여 확대</div>';
+
+        if (!coupon) {
+          return (
+            '<article class="' + cardClass + '"' + attrs + '>' +
+              '<div class="doc-header">' +
+                '<h2 class="doc-title">쿠폰</h2>' +
+                '<span class="doc-sub">미제출</span>' +
+              '</div>' +
+              '<div class="doc-empty">' +
+                '<strong>제출한 쿠폰 없음</strong>' +
+                '<span>할인 없이 정가 결제 또는 환불 요청입니다.</span>' +
+              '</div>' +
+              hintHtml +
+            '</article>'
+          );
+        }
+
+        return (
+          '<article class="' + cardClass + '"' + attrs + '>' +
+            '<div class="doc-header">' +
+              '<h2 class="doc-title">쿠폰</h2>' +
+              '<span class="doc-sub">할인 적용 확인</span>' +
+            '</div>' +
+            '<div class="doc-fields">' +
+              '<div class="doc-field"><span class="doc-label">쿠폰명</span><span class="doc-val">' + coupon.title + '</span></div>' +
+              '<div class="doc-field"><span class="doc-label">명의자</span><span class="doc-val">' + coupon.owner + '</span></div>' +
+              '<div class="doc-field"><span class="doc-label">적용 대상</span><span class="doc-val">' + coupon.target + '</span></div>' +
+              '<div class="doc-field"><span class="doc-label">할인 금액</span><span class="doc-val mono">-' + formatWon(coupon.discountAmount) + '</span></div>' +
+              '<div class="doc-field"><span class="doc-label">유효기간</span><span class="doc-val mono">' + coupon.expiryDate + ' 까지</span></div>' +
+            '</div>' +
+            hintHtml +
+          '</article>'
+        );
+      }
+
+      function renderReceiptCard(receipt, isModal) {
+        const cardClass = isModal ? 'modal-doc-card doc-receipt' : 'doc-card doc-receipt';
+        const attrs = isModal ? '' : ' data-zoom="receipt" role="button" tabindex="0" aria-label="영수증 확대 보기"';
+        const hintHtml = isModal ? '' : '<div class="doc-zoom-hint">클릭하여 확대</div>';
+
+        const itemsHtml = receipt.items
+          .map(function (item) {
+            return (
+              '<div class="receipt-item-row">' +
+                '<span>' + item.name + '</span>' +
+                '<span class="mono">' + formatWon(item.price) + '</span>' +
+              '</div>'
+            );
+          })
+          .join('');
+
+        const discountHtml =
+          receipt.discount > 0
+            ? '<div class="receipt-item-row"><span>쿠폰 할인</span><span class="mono">-' + formatWon(receipt.discount) + '</span></div>'
+            : '';
+
+        return (
+          '<article class="' + cardClass + '"' + attrs + '>' +
+            '<div class="doc-header">' +
+              '<h2 class="doc-title">영수증</h2>' +
+              '<span class="doc-sub mono">' + receipt.number + '</span>' +
+            '</div>' +
+            '<div class="doc-fields">' +
+              '<div class="doc-field"><span class="doc-label">구분</span><span class="doc-val">' + receipt.requestType + '</span></div>' +
+              '<div class="doc-field"><span class="doc-label">발행일</span><span class="doc-val mono">' + receipt.date + '</span></div>' +
+              '<div class="receipt-items">' + itemsHtml + discountHtml + '</div>' +
+              '<div class="receipt-total-row">' +
+                '<span>표기 합계</span>' +
+                '<span class="mono">' + formatWon(receipt.claimedTotal) + '</span>' +
+              '</div>' +
+            '</div>' +
+            hintHtml +
+          '</article>'
+        );
+      }
+
+      function renderPlayingView() {
+        const c = getCurrentCustomer();
+        const dayList = getDayCustomers(gameState.currentDay);
+        const customerAssetKey = 'customer_' + c.id;
+
+        return (
+          renderRulesAndTimerBar() +
+          renderFeedbackBanner() +
+          '<div class="desk-grid">' +
+            '<section class="customer-panel" aria-label="손님 정보">' +
+              '<div class="customer-visual-frame">' +
+                renderAssetFrame(customerAssetKey, c.name + ' 손님과 카운터 물품', '손님 이미지 없음', 'ASSETS.' + customerAssetKey + ' 비어 있음') +
+              '</div>' +
+              '<div>' +
+                '<div class="customer-kicker mono">Day ' + gameState.currentDay + ' · 손님 ' + (gameState.dayCustomerIndex + 1) + ' / ' + dayList.length + '</div>' +
+                '<h1 class="customer-name">' + c.name + '</h1>' +
+                '<dl class="customer-profile-list">' +
+                  '<div class="profile-row"><dt class="profile-key">방문 목적</dt><dd class="profile-val" style="margin:0;">' + c.purpose + '</dd></div>' +
+                  '<div class="profile-row"><dt class="profile-key">외모 특징</dt><dd class="profile-val" style="margin:0;">' + c.appearance + '</dd></div>' +
+                '</dl>' +
+              '</div>' +
+              '<div class="speech-box">' +
+                '<span class="speech-label">손님 요청 대사</span>' +
+                '<p class="speech-text">"' + c.speech + '"</p>' +
+              '</div>' +
+            '</section>' +
+
+            '<section class="documents-panel" aria-label="제출 서류 및 판정">' +
+              '<div class="docs-row">' +
+                renderIdCardMarkup(c, false) +
+                renderCouponCard(c.coupon, false) +
+                renderReceiptCard(c.receipt, false) +
+              '</div>' +
+
+              '<div class="action-bar">' +
+                '<button type="button" class="btn btn-approve" id="btn-approve">' +
+                  '<span>승인</span>' +
+                  '<span class="btn-key mono">[1]</span>' +
+                '</button>' +
+                '<button type="button" class="btn btn-reject" id="btn-reject">' +
+                  '<span>거절</span>' +
+                  '<span class="btn-key mono">[2]</span>' +
+                '</button>' +
+              '</div>' +
+            '</section>' +
+          '</div>'
+        );
+      }
+
+      function renderSummaryView(isFinal) {
+        const targetHistory = isFinal
+          ? gameState.history
+          : gameState.history.filter(function (item) {
+              return item.day === gameState.currentDay;
+            });
+
+        const correctCount = targetHistory.filter(function (item) {
+          return item.isCorrect;
+        }).length;
+        const wrongCount = targetHistory.length - correctCount;
+        const wageDiff = gameState.wage - INITIAL_WAGE;
+        const wageDiffText = (wageDiff >= 0 ? '+' : '') + formatWon(wageDiff);
+        const bestWage = getBestWage();
+
+        let grade = '수습 알바생';
+        if (correctCount === targetHistory.length) grade = 'S급 심야 수호자';
+        else if (correctCount >= Math.ceil(targetHistory.length * 0.66)) grade = 'A급 베테랑 알바생';
+        else if (correctCount >= 1) grade = 'B급 성실 알바생';
+
+        const nextRule = ALL_RULES.find(function (r) {
+          return r.day === gameState.currentDay + 1;
+        });
+
+        const nextRuleHtml =
+          !isFinal && nextRule
+            ? '<div class="next-rule-preview">' +
+                '<span class="next-rule-label">Day ' + (gameState.currentDay + 1) + ' 추가 규칙 예고</span>' +
+                '<span>' + nextRule.text + '</span>' +
+              '</div>'
+            : '';
+
+        const historyRows = targetHistory
+          .map(function (item) {
+            const statusClass = item.isCorrect ? 'history-result-ok' : 'history-result-bad';
+            const statusLabel = item.isCorrect ? '정답' : '오답';
+            return (
+              '<div class="history-item">' +
+                '<span class="mono" style="color:var(--text-muted);">Day ' + item.day + '</span>' +
+                '<strong>' + item.name + '</strong>' +
+                '<span class="mono">선택: ' + item.userChoice + '</span>' +
+                '<span>' + item.reason + '</span>' +
+                '<span class="' + statusClass + '" style="text-align:right;">' + statusLabel + ' (' + item.expectedChoice + ')</span>' +
+              '</div>'
+            );
+          })
+          .join('');
+
+        const titleText = isFinal
+          ? '3일 심야 근무 최종 정산'
+          : 'Day ' + gameState.currentDay + ' 근무 정산';
+        const subtitleText = isFinal
+          ? 'Day 1~3 모든 손님(' + targetHistory.length + '명) 응대를 마쳤습니다.'
+          : 'Day ' + gameState.currentDay + ' 손님 ' + targetHistory.length + '명 응대를 마쳤습니다.';
+
+        const actionBtnHtml = isFinal
+          ? '<button type="button" class="btn btn-primary" id="btn-restart">처음부터 다시 시작</button>'
+          : '<button type="button" class="btn btn-primary" id="btn-next-day">Day ' + (gameState.currentDay + 1) + ' 출근하기</button>';
+
+        return (
+          renderFeedbackBanner() +
+          '<section class="summary-card" aria-label="정산 결과">' +
+            '<div class="summary-header">' +
+              '<div>' +
+                '<h1 class="summary-title">' + titleText + '</h1>' +
+                '<p class="summary-subtitle">' + subtitleText + '</p>' +
+              '</div>' +
+              '<div class="mono" style="font-size:16px;font-weight:800;color:var(--accent-amber);">평가: ' + grade + '</div>' +
+            '</div>' +
+
+            '<div class="summary-stats">' +
+              '<div class="stat-box"><span class="stat-label">현재 시급</span><span class="stat-val mono" style="color:var(--accent-amber);">' + formatWon(gameState.wage) + '</span></div>' +
+              '<div class="stat-box"><span class="stat-label">총 시급 변동</span><span class="stat-val mono">' + wageDiffText + '</span></div>' +
+              '<div class="stat-box"><span class="stat-label">정답 / 오답</span><span class="stat-val mono">' + correctCount + '승 / ' + wrongCount + '패</span></div>' +
+              '<div class="stat-box"><span class="stat-label">누적 벌금</span><span class="stat-val mono" style="color:#f87171;">' + formatWon(gameState.totalPenalty) + '</span></div>' +
+            '</div>' +
+
+            nextRuleHtml +
+
+            '<div class="history-list">' + historyRows + '</div>' +
+
+            '<div class="summary-actions">' +
+              '<span class="best-record-note mono">역대 최고 시급 기록: ' + formatWon(bestWage) + '</span>' +
+              actionBtnHtml +
+            '</div>' +
+          '</section>'
+        );
+      }
+
+      function render() {
+        renderTopBar();
+        const root = document.getElementById('app-root');
+
+        if (gameState.phase === 'DAY_SUMMARY') {
+          root.innerHTML = renderSummaryView(false);
+          document.getElementById('btn-next-day').addEventListener('click', startNextDay);
+        } else if (gameState.phase === 'FINAL_SUMMARY') {
+          root.innerHTML = renderSummaryView(true);
+          document.getElementById('btn-restart').addEventListener('click', restartGame);
+        } else {
+          root.innerHTML = renderPlayingView();
+          updateTimerDom();
+
+          document.getElementById('btn-approve').addEventListener('click', function () {
+            judgeCustomer(true);
+          });
+          document.getElementById('btn-reject').addEventListener('click', function () {
+            judgeCustomer(false);
+          });
+
+          const zoomCards = root.querySelectorAll('[data-zoom]');
+          zoomCards.forEach(function (card) {
+            card.addEventListener('click', function () {
+              openDocModal(card.getAttribute('data-zoom'));
+            });
+            card.addEventListener('keydown', function (event) {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openDocModal(card.getAttribute('data-zoom'));
+              }
+            });
+          });
+        }
+      }
+
+      /* 상단 음소거 버튼 & 모달 닫기 이벤트 */
+      document.getElementById('btn-sound-toggle').addEventListener('click', toggleSoundMute);
+      document.getElementById('btn-close-modal').addEventListener('click', closeDocModal);
+      document.getElementById('doc-modal').addEventListener('click', function (event) {
+        if (event.target === event.currentTarget) {
+          closeDocModal();
+        }
+      });
+
+      /* 키보드 단축키: ESC 모달 닫기, 1 = 승인, 2 = 거절, Enter = 정산 다음 진행 */
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && gameState.zoomDocType !== null) {
+          closeDocModal();
+          return;
+        }
+        if (gameState.zoomDocType !== null) {
+          return;
+        }
+        if (gameState.phase === 'DAY_SUMMARY') {
+          if (event.key === 'Enter') {
+            startNextDay();
+          }
+          return;
+        }
+        if (gameState.phase === 'FINAL_SUMMARY') {
+          if (event.key === 'Enter') {
+            restartGame();
+          }
+          return;
+        }
+        if (event.key === '1') {
+          judgeCustomer(true);
+        } else if (event.key === '2') {
+          judgeCustomer(false);
+        }
+      });
+
+      render();
+      startCustomerTimer();
+    </script>
+  </body>
+</html>
